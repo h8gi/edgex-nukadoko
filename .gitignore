@@ -3,3 +3,6 @@
 .venv/
 __pycache__/
 *.pyc
+
+# 第三者の著作物(論文や資料の PDF)はリポジトリに含めない
+docs/references/*.pdf
