@@ -35,6 +35,23 @@ make clean          # 停止してデータも消す
 - core-metadata: http://localhost:59881
 - core-command: http://localhost:59882
 
+## 温湿度計を EdgeX につなぐ
+
+```
+SwitchBot 防水温湿度計 --(BLE アドバタイズ)--> ble/bridge.py --(REST)--> device-rest --> core-data
+```
+
+`ble/bridge.py` は Docker の外(Mac やラズパイの上)で直接動かす。ペアリングや SwitchBot アプリは不要。
+
+```sh
+./edgex/register.sh          # Device Profile と Device を登録する(初回だけ)
+uv run ble/scan.py           # 周囲の SwitchBot 機器の生データを見る
+uv run ble/bridge.py         # 30 秒ごとに EdgeX へ送る
+```
+
+- 機器を増やすときは、`ble/devices.toml` と `edgex/devices/switchbot-meters.json` の両方に足す。
+- macOS では、初回にターミナルへの Bluetooth 使用許可が必要になる。
+
 ## 食品安全の方針
 
 センサー本体は食品に直接触れさせない。糠に埋める場合は、食品用チャック袋に入れたうえで食品用のねじ蓋容器に密閉する。

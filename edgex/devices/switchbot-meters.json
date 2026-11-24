@@ -1,0 +1,32 @@
+[
+  {
+    "apiVersion": "v3",
+    "device": {
+      "name": "switchbot-meter-0c73",
+      "description": "SwitchBot 防水温湿度計 (MAC D5:A3:C2:06:0C:73)",
+      "adminState": "UNLOCKED",
+      "operatingState": "UP",
+      "labels": ["ble", "switchbot"],
+      "serviceName": "device-rest",
+      "profileName": "switchbot-outdoor-meter",
+      "protocols": {
+        "other": {}
+      }
+    }
+  },
+  {
+    "apiVersion": "v3",
+    "device": {
+      "name": "switchbot-meter-4125",
+      "description": "SwitchBot 防水温湿度計 (MAC D5:A3:C2:06:41:25)",
+      "adminState": "UNLOCKED",
+      "operatingState": "UP",
+      "labels": ["ble", "switchbot"],
+      "serviceName": "device-rest",
+      "profileName": "switchbot-outdoor-meter",
+      "protocols": {
+        "other": {}
+      }
+    }
+  }
+]

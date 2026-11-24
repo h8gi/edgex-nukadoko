@@ -1,0 +1,6 @@
+# 温湿度計の MAC アドレスと EdgeX の Device 名の対応。
+# ここにない機器のデータは表示するだけで EdgeX には送らない。
+
+[devices]
+"D5:A3:C2:06:0C:73" = "switchbot-meter-0c73"
+"D5:A3:C2:06:41:25" = "switchbot-meter-4125"
