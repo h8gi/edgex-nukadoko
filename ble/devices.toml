@@ -2,5 +2,10 @@
 # ここにない機器のデータは表示するだけで EdgeX には送らない。
 
 [devices]
-"D5:A3:C2:06:0C:73" = "switchbot-meter-0c73"
 "D5:A3:C2:06:41:25" = "switchbot-meter-4125"
+"D5:A3:C2:06:0C:73" = "switchbot-meter-0c73"
+
+# 閲覧画面や CSV・作業ログに出す表示名。
+[labels]
+"switchbot-meter-4125" = "常温・暖かい環境 (4125)"
+"switchbot-meter-0c73" = "冷蔵庫 (0c73)"

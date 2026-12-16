@@ -1,0 +1,14 @@
+[Unit]
+Description=SwitchBot BLE to EdgeX bridge (edgex-nukadoko)
+After=network.target bluetooth.target docker.service
+
+[Service]
+Type=simple
+User=h8gi
+WorkingDirectory=/home/h8gi/Projects/edgex-nukadoko
+ExecStart=/home/h8gi/Projects/edgex-nukadoko/.venv/bin/python /home/h8gi/Projects/edgex-nukadoko/ble/bridge.py --interval 60
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target

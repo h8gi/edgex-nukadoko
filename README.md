@@ -44,13 +44,35 @@ SwitchBot 防水温湿度計 --(BLE アドバタイズ)--> ble/bridge.py --(REST
 `ble/bridge.py` は Docker の外(Mac やラズパイの上)で直接動かす。ペアリングや SwitchBot アプリは不要。
 
 ```sh
-./edgex/register.sh          # Device Profile と Device を登録する(初回だけ)
+./edgex/register.sh          # Profile、Device、eKuiper の Stream・Rule を登録する
 uv run ble/scan.py           # 周囲の SwitchBot 機器の生データを見る
 uv run ble/bridge.py         # 30 秒ごとに EdgeX へ送る
 ```
 
 - 機器を増やすときは、`ble/devices.toml` と `edgex/devices/switchbot-meters.json` の両方に足す。
+- 2 台のどちらを「暖かい環境」「冷蔵庫」にするかは `ble/devices.toml` の `[labels]` で変えられる。
 - macOS では、初回にターミナルへの Bluetooth 使用許可が必要になる。
+
+## ルール判定と LAN 内の閲覧画面
+
+```
+device-rest ──▶ MessageBus ──┬─▶ core-data ──────────────────────────────┐
+                             └─▶ app-rules-engine ──▶ eKuiper            │
+                                                        │                ▼
+                                                        └─▶ support-notifications ──▶ web/viewer.py (:8080)
+```
+
+- `edgex/rules/`: eKuiper のルール定義。
+  - `00-metrics.json`: 温度イベントから機器ごとの積算温度(℃・h)を計算する。
+  - `10-ready-soft.json`: 150 ℃・h 到達(やわらかい野菜の食べ頃目安)で 1 回通知する。
+  - `11-ready-hard.json`: 250 ℃・h 到達(硬い野菜の食べ頃目安)で 1 回通知する。
+  - `20-temp-high.json`: 26℃ 以上になったときに通知する。
+  - `30-summary.json`: 6 時間ごとに平均・最小・最大温度と混ぜ頻度の目安を通知する。
+- `./edgex/log.py start "きゅうり×2,ダイコン,にんじん,ししとう,ミョウガ"`: 漬け始め時刻・品目を記録し、積算温度ルールを `0 ℃・h` にリセットする(`out` で取り出し、`note` で味見メモ、`list` で一覧)。
+- `./scripts/pull-data.sh`: ラズパイ上の測定値・通知・作業ログを Mac の `data/` 配下に一括回収する。
+- 実験の通し手順は `docs/experiment-procedure.md` を参照。
+- `python3 web/viewer.py --port 8080`: LAN 内の PC から温度推移・積算温度グラフ・通知履歴の閲覧と CSV ダウンロードができる。
+- `./systemd/install.sh`: ラズパイ上で `bridge.py`(60 秒間隔)と `viewer.py` を `systemd` サービスとして常時稼働にする。
 
 ## 食品安全の方針
 

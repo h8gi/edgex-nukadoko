@@ -1,0 +1,3 @@
+{
+  "sql": "CREATE STREAM events () WITH (FORMAT=\"JSON\", TYPE=\"edgex\")"
+}

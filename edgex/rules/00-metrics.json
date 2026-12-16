@@ -1,0 +1,11 @@
+{
+  "id": "nukadoko-metrics",
+  "sql": "SELECT meta(deviceName) AS device, round(temperature * 10) / 10.0 AS temp, acc_sum(CASE WHEN temperature > 0 THEN temperature ELSE 0 END * CASE WHEN (meta(origin) - lag(meta(origin), 1, meta(origin)) OVER (PARTITION BY meta(deviceName))) > 0 AND (meta(origin) - lag(meta(origin), 1, meta(origin)) OVER (PARTITION BY meta(deviceName))) <= 7200000000000.0 THEN (meta(origin) - lag(meta(origin), 1, meta(origin)) OVER (PARTITION BY meta(deviceName))) / 3600000000000.0 ELSE 0.0 END) OVER (PARTITION BY meta(deviceName)) AS deg_h FROM events WHERE meta(sourceName) = \"temperature\"",
+  "actions": [
+    {
+      "memory": {
+        "topic": "nukadoko/metrics"
+      }
+    }
+  ]
+}

@@ -1,0 +1,18 @@
+{
+  "id": "nukadoko-summary",
+  "sql": "SELECT device, round(avg(temp) * 10) / 10.0 AS avg_temp, round(min(temp) * 10) / 10.0 AS min_temp, round(max(temp) * 10) / 10.0 AS max_temp, round(last_value(deg_h, true) * 10) / 10.0 AS deg_h, CASE WHEN avg(temp) >= 30.0 THEN \"高温(1日2回混ぜ・冷蔵庫移動を検討)\" WHEN avg(temp) >= 26.0 THEN \"やや高温(酸味が出やすい・1日2回混ぜ目安)\" WHEN avg(temp) >= 15.0 THEN \"適温(1日1回混ぜ目安)\" ELSE \"低温・発酵ゆるやか(冷蔵庫なら3日に1回混ぜ目安)\" END AS guide FROM metrics GROUP BY device, TUMBLINGWINDOW(hh, 6)",
+  "actions": [
+    {
+      "log": {}
+    },
+    {
+      "rest": {
+        "url": "http://edgex-support-notifications:59860/api/v3/notification",
+        "method": "POST",
+        "bodyType": "json",
+        "sendSingle": true,
+        "dataTemplate": "[{\"apiVersion\":\"v3\",\"notification\":{\"category\":\"nukadoko\",\"sender\":\"ekuiper\",\"severity\":\"MINOR\",\"contentType\":\"text/plain\",\"labels\":[\"{{.device}}\",\"summary\"],\"content\":\"[{{.device}}] 6時間サマリー: 平均 {{printf \"%.1f\" .avg_temp}}℃（{{printf \"%.1f\" .min_temp}}〜{{printf \"%.1f\" .max_temp}}℃）/ 積算 {{printf \"%.1f\" .deg_h}} ℃・h — {{.guide}}\"}}]"
+      }
+    }
+  ]
+}

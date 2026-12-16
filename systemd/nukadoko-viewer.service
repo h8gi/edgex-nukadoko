@@ -1,0 +1,14 @@
+[Unit]
+Description=Read-only LAN web viewer for edgex-nukadoko
+After=network.target docker.service
+
+[Service]
+Type=simple
+User=h8gi
+WorkingDirectory=/home/h8gi/Projects/edgex-nukadoko
+ExecStart=/usr/bin/python3 /home/h8gi/Projects/edgex-nukadoko/web/viewer.py --port 8080
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

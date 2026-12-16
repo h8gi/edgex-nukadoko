@@ -1,0 +1,18 @@
+{
+  "id": "nukadoko-temp-high",
+  "sql": "SELECT device, temp, deg_h, CASE WHEN temp >= 30.0 THEN \"CRITICAL\" ELSE \"NORMAL\" END AS severity FROM metrics WHERE temp >= 26.0 AND lag(temp, 1, 0.0) OVER (PARTITION BY device) < 26.0",
+  "actions": [
+    {
+      "log": {}
+    },
+    {
+      "rest": {
+        "url": "http://edgex-support-notifications:59860/api/v3/notification",
+        "method": "POST",
+        "bodyType": "json",
+        "sendSingle": true,
+        "dataTemplate": "[{\"apiVersion\":\"v3\",\"notification\":{\"category\":\"nukadoko\",\"sender\":\"ekuiper\",\"severity\":\"{{.severity}}\",\"contentType\":\"text/plain\",\"labels\":[\"{{.device}}\",\"temp-high\"],\"content\":\"[{{.device}}] 温度が高めです（{{printf \"%.1f\" .temp}}℃）。酸味が出やすいため混ぜるか涼しい場所へ（積算 {{printf \"%.1f\" .deg_h}} ℃・h）\"}}]"
+      }
+    }
+  ]
+}
