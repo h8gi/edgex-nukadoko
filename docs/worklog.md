@@ -981,3 +981,8 @@ dot -Tpng -Gdpi=200 scripts/architecture.dot -o photos/diagram-01-architecture.p
 - `gh repo edit --visibility public --accept-visibility-change-consequences` で公開に変更。
 - 自作した Device Service の場所: https://github.com/h8gi/edgex-nukadoko/tree/nukadoko-experiment/device-switchbot
 - `main` を最新にした: `nukadoko-experiment` を `main` に早送りマージ(`git merge --ff-only`)してプッシュ。記事に張るリンクは https://github.com/h8gi/edgex-nukadoko/tree/main/device-switchbot 。
+
+### 記事の草稿をリポジトリから外した(12/17)
+
+- `git rm --cached docs/article-draft.md` で追跡をやめ、`.gitignore` に `docs/article-draft*` を追加。手元のファイルは残している(以後は git で版管理されない)。
+- 過去のコミット(`7c2a529` 以前)には草稿が残っており、GitHub 上で履歴をたどれば読める。履歴からも消すには書き換えと強制プッシュが要るので、やっていない。

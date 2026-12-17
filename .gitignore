@@ -6,7 +6,8 @@ __pycache__/
 state/
 data/
 photos/
-docs/article-draft*.html
+# 記事の草稿は公開リポジトリに含めない(手元にだけ置く)
+docs/article-draft*
 
 # 第三者の著作物(論文や資料の PDF)はリポジトリに含めない
 docs/references/*.pdf
