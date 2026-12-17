@@ -973,3 +973,11 @@ dot -Tpng -Gdpi=200 scripts/architecture.dot -o photos/diagram-01-architecture.p
 - `IMG_0037.HEIC` を `photos/2026-12-17-switchbot-meter.HEIC` に移し、`./scripts/convert-photos.sh` で変換 → `photos/2026-12-17-switchbot-meter.jpg`(1697×1583)。元の HEIC はスクリプトの仕様で削除。
 - `exiftool` で確認: GPS・撮影日時・機種の項目は無し(残っているのはファイルの更新日時だけ)。
 - Amazon の商品ページ: https://www.amazon.co.jp/dp/B0BVLYPYT1 (検索結果の商品情報に型番 W3400010 とあった。ページそのものは開いていない)。
+
+### コミット、プッシュ、リポジトリの公開(12/17)
+
+- 公開前の確認: 追跡対象と新規ファイルを `grep` で走査(トークン、パスワード、Webhook、メールアドレス、秘密鍵、IP アドレス、ホームのパス)。秘密情報は無し。公開されるもののうち個人寄りの情報は、LAN 内の IP(`192.168.10.142` など)、温湿度計の MAC アドレス、ラズパイのユーザー名とホスト名、`docs/experiment-procedure.md` の `/Users/...` のパス、コミットの作者メール(Gmail)。`photos/`、`data/`、`state/`、参考資料の PDF は `.gitignore` 済みで含まれない。
+- コミット `64d0bb2`(`nukadoko-experiment` ブランチ)をプッシュ。`main` は `9a97cbb` のままで、マージはしていない。
+- `gh repo edit --visibility public --accept-visibility-change-consequences` で公開に変更。
+- 自作した Device Service の場所: https://github.com/h8gi/edgex-nukadoko/tree/nukadoko-experiment/device-switchbot
+- `main` を最新にした: `nukadoko-experiment` を `main` に早送りマージ(`git merge --ff-only`)してプッシュ。記事に張るリンクは https://github.com/h8gi/edgex-nukadoko/tree/main/device-switchbot 。
