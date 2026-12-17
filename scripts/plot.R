@@ -186,7 +186,7 @@ fig2 <- ggplot(df_exp, aes(time_jst, temperature_c, colour = sensor)) +
   annotate(
     "text",
     x = as.POSIXct("2026-12-14 02:15:00", tz = "Asia/Tokyo"), y = -2.1,
-    label = "冷却周期で一時 -1.0℃ を記録(氷点下の符号解読も確認)",
+    label = "冷却周期で一時 -1.0℃ を記録(氷点下の符号ビットも確認)",
     hjust = 0, size = 3.0, family = "jp", colour = "#0072B2"
   ) +
   scale_colour_manual(values = PAL) +

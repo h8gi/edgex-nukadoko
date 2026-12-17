@@ -6,7 +6,7 @@ __pycache__/
 state/
 data/
 photos/
-docs/article-draft.html
+docs/article-draft*.html
 
 # 第三者の著作物(論文や資料の PDF)はリポジトリに含めない
 docs/references/*.pdf

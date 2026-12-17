@@ -635,3 +635,341 @@ app=device-rest source=callback.go:36 msg="Subscribing to System Events on topic
 気づき:
 
 - MessageBus はセンサー値だけの通り道ではない。命令も、台帳(Profile / Device)の変更通知も同じバスを通る。Device を登録し直しても Device Service の再起動が要らないのは、この変更通知のおかげだと読める(ログからの推測。11/24 の登録時に再起動した記録はないが、通知で反映されたことまでは確かめていない)。
+
+## 2026-12-17 通知のしきい値の根拠を調べた
+
+ここまでの作業を `nukadoko-experiment` ブランチにコミットした(`b926f27`)。
+
+通知ルールの 26℃・30℃・150 ℃・h・250 ℃・h の出どころを確かめた。
+
+確かめたこと:
+
+- `docs/nukadoko-knowledge.md` を読み返すと、26℃ と 30℃ と 15℃ はどれも一般向け記事の数字だった。研究会資料(今井 1983 の引用)にあるのは好適範囲 20〜25℃ まで。
+- 150 ℃・h と 250 ℃・h は、決めたときの計算がどこにも残っていなかった。
+- Web 検索で、糠床を 28℃・15℃・5℃ に保ってきゅうりの食べ頃を調べた論文を見つけた(品川弘子・吉田企世子「糠床の温度効果(第 1 報)」)。PDF はスキャン画像で文字が取り出せなかったので、ページを目で読んだ。
+- 食べ頃の漬け時間は 28℃ で 4〜8 時間、15℃ で 8〜16 時間、5℃ で 16〜22 時間。
+- 自分の実験と並べると、冷蔵 21.5 時間(平均 3.7℃)は 5℃ の食べ頃の範囲に入る。常温 10 時間(平均 22.9℃)は、28℃ の上限 8 時間と 15℃ の上限 16 時間のあいだにある。
+
+うまくいかなかったこと:
+
+- 論文の誌名と巻号がわからない。PDF の本文に記載がなく、検索でも書誌が出なかった。ファイル名(`journal1987_23-28.pdf`)と引用文献の年から 1987 年ごろとした。
+- 乳酸量の単位。本文は 3.9〜6.0g% と書くが、図 4 の縦軸に 10 のべき乗の倍率があり、指数が読めない。数字は記事に使わない。
+- 「L. plantarum の至適温度と乳酸の量」のような、26℃ を直接裏づける研究は検索で見つからなかった。
+
+直したもの:
+
+- `docs/nukadoko-knowledge.md`: 「温度と漬け時間(品川・吉田 1987)」と「通知のしきい値と根拠の強さ」を追加。
+- `docs/article-draft.md`: 2-3 節にしきい値の根拠の表を追加し、「26℃ を超えると乳酸が増えすぎて」という断定を外した。3-5 節に論文との照合を追加。参考文献に 1 件追加。
+- `docs/references/`: PDF を置き(git 対象外)、README に取得元を追記。
+
+気づき:
+
+- 食べ頃の漬け時間を摂氏 × 時間に直すと、28℃ で 112〜224、15℃ で 120〜240 とほぼ重なるのに、5℃ では 80〜110 になる(自分の計算)。常温では積算温度が目安として成り立ち、冷蔵庫では成り立たない。記事の「発酵と塩の浸透は温度の効き方が違う」という実感に、数字の裏づけがついた。
+- 冷蔵庫で `150 ℃・h` の通知を待つと漬けすぎになる。ルールを直すなら、積算の起点を 0℃ より低くするか、冷蔵庫用に別のしきい値を持つことになる(未着手)。
+- 論文の条件は、きゅうりに 1% の塩をすりこみ、糠床の塩分は 6.1%。自分の実験は塩もみなしで、糠床の塩分は測っていない。時間の一致は条件が違うなかでの一致なので、言いすぎない。
+
+## 2026-12-17 Mac を EdgeX の Device にして、高温ルールから通知を出す
+
+「糠床が 26℃ を超えたら Mac に通知を出す」を作った。温湿度計は読み取り専用で `core-command` の出番がなかったので、命令を受ける機器として Mac を足した。
+
+### device-mqtt を 1 コンテナだけ足した
+
+`edgex-compose` の `compose-builder/add-device-mqtt.yml` を、変数を展開して `edgex/compose/device-mqtt.yml` に写した。compose 全体を作り直さず、動いているプロジェクトに重ねて起動した。
+
+```sh
+docker compose -p edgex \
+  -f ~/Projects/edgex-compose/docker-compose-no-secty.yml \
+  -f ~/Projects/edgex-nukadoko/edgex/compose/device-mqtt.yml \
+  up -d --no-deps device-mqtt
+```
+
+- ほかの 12 コンテナは `Up 2 weeks` のまま。`device-mqtt` だけが増えて 13 個になった。
+- 起動ログ: `Subscribed to topic 'incoming/data/#' for receiving the async reading`、`Subscribed to topic 'command/response/#' for receiving the request response`。
+- 見本の `MQTT-test-device` が最初から 1 台登録されていた。
+
+### Profile と Device を登録した
+
+`edgex/profiles/mac-notifier.yaml`(`message`: String・書き込み専用、`battery`: Uint8、`charging`: Bool、2 項目をまとめた `status`)と `edgex/devices/mac.json`(`mac-01`、`protocols.mqtt.CommandTopic: command/mac-01`)。
+
+`core-command` に聞くと、Profile からこの命令一覧が作られていた。
+
+```
+charging get  /api/v3/device/name/mac-01/charging
+status   get  /api/v3/device/name/mac-01/status   ['battery', 'charging']
+message  set  /api/v3/device/name/mac-01/message
+battery  get  /api/v3/device/name/mac-01/battery
+```
+
+確かめたこと:
+
+- Device を登録した直後に、`device-mqtt` のログに `LastConnected-mac-01 metric has been registered` が出た。再起動なしで新しい Device を認識している。12/16 に推測と書いた「台帳の変更通知が MessageBus で届く」は、これで確認できた。
+
+### 命令が MQTT にどう出るかを、応答役なしで見た
+
+```sh
+docker exec edgex-mqtt-broker mosquitto_sub -t "command/#" -t "incoming/#" -v -C 2 -W 20
+curl -X PUT http://localhost:59882/api/v3/device/name/mac-01/message -H "Content-Type: application/json" -d '{"message":"probe"}'
+curl http://localhost:59882/api/v3/device/name/mac-01/status
+```
+
+```
+command/mac-01/message/set/4a0db954-8b21-484f-a93e-0db684f84454 {"message":"probe"}
+command/mac-01/battery/get/c14b93a0-dbd3-47b4-b235-e6b041f6efa7 (null)
+```
+
+- トピックは `<CommandTopic>/<リソース名>/<get|set>/<要求 ID>`。set は JSON の本文つき、get は本文なし。
+- 応答がないと `core-command` は 500 を返す: `can not fetch command response: method=set cmd=message`。
+- `status`(2 項目の命令)の get は、リソースごとに 1 回ずつ問い合わせが出る。上では `battery` で失敗して止まった。
+
+### Mac 側のエージェント(`mac/agent.py`)
+
+```sh
+uv run mac/agent.py --tunnel h8gi@pi01.local
+```
+
+`ssh -N -L 11883:127.0.0.1:1883` を自分で張り、`command/mac-01/#` を購読する。`message` の set は `osascript` で通知を出し、`command/response/<要求 ID>` に応答を返す。
+
+```
+00:09:02 ブローカーに接続: Success
+00:09:17 通知を出した: EdgeX からのテスト通知です
+00:09:17 battery を返した: 80
+00:09:17 charging を返した: True
+00:10:02 status を送った: {'battery': 80, 'charging': True}
+```
+
+- `PUT .../mac-01/message` は `{"statusCode":200}`、`GET .../mac-01/status` は `battery: 80`(Uint8、%)と `charging: true`(Bool)の 2 つの Reading が入った 1 つのイベントを返した。
+- `incoming/data/mac-01/status` に `{"battery":80,"charging":true}` を送ると、core-data に `status [('charging','true','Bool'), ('battery','80','Uint8')]` として 1 イベントで保存された。device-rest では 4 イベントに分かれていたものが、device-mqtt では 1 つにまとまる。
+- 通知が画面に出たかどうかは、`osascript` が成功を返したところまでしか確かめていない(目視は未確認)。
+
+つまずき:
+
+- status が最初の 1 回送られなかった。送信スレッドが接続完了より先に走り、未接続と判断して 1 間隔ぶん待っていた。接続を待ってから送るように直した。
+- `kill` でエージェントを止めたら、SSH のポート転送だけが残った。SIGTERM では `finally` を通らないため。SIGTERM を `KeyboardInterrupt` に変える処理を入れ、止めたあとにプロセスが残らないことを確かめた。
+
+### eKuiper のルールから命令を送る
+
+`edgex/rules/20-temp-high.json` の `actions` に、`core-command` へ PUT する `rest` を 1 つ足した。判定の SQL は変えていない。
+
+実データを汚さないよう、テスト用の Device `rule-test-meter`(Profile は温湿度計と同じ)を作り、そこに 26.5 を送った。
+
+```sh
+curl -X POST http://localhost:59986/api/v3/resource/rule-test-meter/temperature -H "Content-Type: text/plain" -d "26.5"
+```
+
+```
+00:10:38 通知を出した: [rule-test-meter] 温度が高めです（26.5℃）。酸味が出やすいため混ぜるか涼しい場所へ
+```
+
+ルールの状態(`/rules/nukadoko-temp-high/status`)は、3 つのアクションとも `records_in 1 / records_out 1 / exceptions 0`。
+
+エージェントを止めた状態で、20.0 → 26.5 をもう一度送った結果:
+
+```
+sink_rest_1_0 (support-notifications) records_in 2 / records_out 2 / exceptions 0
+sink_rest_2_0 (core-command)          records_in 2 / records_out 1 / exceptions 1
+last_exception = parse response error: response code error: 500. | method=PUT path="http://edgex-core-command:59882/api/v3/device/name/mac-01/message"
+```
+
+- 命令が失敗しても、`support-notifications` への保存は成功した。アクションは互いに独立している。
+- 失敗した命令は再送されない。Mac がスリープ中に起きた高温は、Mac の通知としては失われる。
+
+後片づけ: テスト用の Device、そのイベント、テストで保存された通知 2 件を消した(`count: 0` を確認)。
+
+気づき:
+
+- 読む機器と書く機器が、同じ REST API(`/api/v3/device/name/<名前>/<リソース>`)に並ぶ。eKuiper から見ると、通知の保存も Mac への命令も「URL に PUT / POST する」だけで、相手が MQTT の向こうにいることを知らない。
+- Device Service が変換しているのは通信方式だけではない。REST の同期呼び出しを、MQTT の「要求トピックと応答トピック」の往復に直している。応答が来ないと 500 になるのは、その変換の裏返し。
+- 命令で読んだ値(`GET .../status`)は core-data に保存されなかった。保存されたのは Mac から送った 1 件だけ。命令での読み取りは既定では保存されないようだ(設定は未確認)。
+- 通知の「確実に届ける」は EdgeX の外の問題として残る。`support-notifications` に必ず残し、Mac への命令は届けば嬉しい、という二段構えになった。
+
+### 続き:通知を目で確かめ、草稿に入れた
+
+エージェントを動かした状態で、テスト用の Device に 20.0 → 26.5 を送った。
+
+```
+00:15:34 ブローカーに接続: Success
+00:15:35 status を送った: {'battery': 80, 'charging': True}
+00:15:51 通知を出した: [rule-test-meter] 温度が高めです（26.5℃）。酸味が出やすいため混ぜるか涼しい場所へ
+```
+
+- 通知センターに、タイトル「糠床」でこの文面が出ているのを画面で確認した(`photos/2026-12-17-mac-notification.png`)。未確認だった目視が済んだ。
+- テスト用の Device、そのイベント、通知は消した。
+- `docs/article-draft.md`: 構成図に Mac への枝を足し、2-4 節「Mac を Device として足し、ルールから命令を送る」を追加、4 章の箇条書きを更新した。
+
+### 続き:記事の写真を入れ替えた
+
+- 糠床の容器の写真(`IMG_0036.HEIC`)を `photos/2026-12-17-nukadoko-exterior.HEIC` に移し、`./scripts/convert-photos.sh` で JPEG にした。元ファイルには GPS の位置情報が入っていた。変換後に `exiftool` で GPS・撮影日時・機種の項目が消えたことを確かめた。
+- 背景にモニターとマウスが写っていたので、容器まわりを切り抜いた `2026-12-17-nukadoko-exterior-crop.jpg`(2265×1655)を作った。
+
+```sh
+magick 2026-12-17-nukadoko-exterior.jpg -crop 2265x1655+0+610 +repage -strip -quality 88 2026-12-17-nukadoko-exterior-crop.jpg
+```
+
+- 草稿のトップ画像を、糠床の中身(`2026-12-13-warm-nukadoko.jpg`)から、切った漬物(`2026-12-14-warm-cut.jpg`)に替えた。同じ写真は 3-3 節にも出てくる。
+- 容器の写真は 3-1 節の末尾に入れた。糠床の中身の写真は、草稿のどこからも参照されなくなった。
+
+## 2026-12-17 SwitchBot のバイト列解読は規約上問題ないかを調べた
+
+確かめたこと:
+
+- GitHub の `OpenWonderLabs/SwitchBotAPI-BLE`(説明欄は "SwitchBot BLE open API"、文書の末尾に "CopyRight@2022 Wonderlabs, Inc.")の `devicetypes/meter.md` に、温湿度計のアドバタイズのバイト配置が公開されている。
+  - Manufacturer data(企業 ID `0x0969` の後ろから数える): 0〜5 が MAC アドレス、8 の下位 4 ビットが温度の小数、9 の最上位ビットが符号(1 が正)で下位 7 ビットが整数部、10 の下位 7 ビットが湿度。
+  - 電池は Service data の 2 バイト目の下位 7 ビット。
+  - 対象機種に Indoor/Outdoor Thermo-Hygrometer(機種コード `w`)が含まれる。型番 W3400010 は「Other」節に、コミュニティ提供の非公式データとして載っている。
+- 11/24 に実機を観察して決めたバイト位置(`docs/worklog.md` の「解読」)と、すべて一致した。
+- 6 バイト目(値が変わるたびに増える番号)は、この文書には載っていない。自分の観察だけが根拠。
+- このリポジトリには LICENSE ファイルも利用条件の記載も見当たらなかった。
+
+確かめられなかったこと:
+
+- SwitchBot の製品・アプリの利用規約本文に、リバースエンジニアリングの禁止条項があるかどうか。検索では本体の規約にたどり着けず、AI 系サービスの個別規約しか出なかった。
+- `OpenWonderLabs` が SwitchBot の公式組織だと明記した文は、リポジトリ内にはなかった(著作権表示が Wonderlabs, Inc. であることからの判断)。
+
+気づき:
+
+- 「解読した」と書いているが、実際にはメーカーが公開している仕様と同じものを、実機の観察で再確認した形だった。記事では公開仕様を引いたうえで「実機で確かめた」と書くほうが正確で、読者も追試しやすい。
+
+## 2026-12-17 記事用の構成図を Graphviz で描いた
+
+```sh
+dot -Tpng -Gdpi=200 scripts/architecture.dot -o photos/diagram-01-architecture.png
+```
+
+- 役割の言葉(受け取る・保存する・判定する・通知を記録する・機器に命令する)だけを箱にして、サービス名は出していない。MessageBus と `app-rules-engine` も省いた。
+- つまずき: `{ rank=same; ... }` を図全体の階層に書いたら、箱が EdgeX の枠の外に出た(`Warning: store was already in a rankset, deleted from cluster`)。枠(`subgraph cluster_edgex`)の中に書くと直った。
+- 日本語は `fontname="Hiragino Sans"` で描けた。macOS 以外で描き直すときはフォント名を変える必要がある。
+
+### 続き:構成図を直した
+
+- EdgeX に Device として登録したもの(温湿度計 2 台と Mac)を黄色の箱にそろえ、「EdgeX に Device として登録」と書き添えた。PC は Device ではないので灰色にした。
+- 「閲覧画面」を「閲覧用の Web ページ」に、「PC のブラウザ」を「PC:ブラウザでこのページを開く」に変えた。
+- うまくいかなかったこと: 「保存する → 閲覧用の Web ページ」と「機器に命令する → Mac」の矢印の交差。見えない矢印での並び固定、`ordering=out`、`newrank=true` を試したが、どれも箱の左右が変わらなかった。交差は残っている。
+
+### 構成図の用語統一と簡略化(12/17 つづき)
+
+- 図の中の「機器」を Device に統一した(「Device から受け取る」「Device に命令する」、黄色の箱に「EdgeX に登録した Device」)。記事本文で Device と呼んでいるものと語がずれていたため。
+- Raspberry Pi 枠内の「閲覧用の Web ページ」の箱と「家の LAN の中だけ」のラベルを省き、「保存する」「通知を記録する」から枠外の「PC のブラウザで見る(温度のグラフと通知の履歴)」へ直接矢印を引いた。
+  - `dot -Tpng -Gdpi=200 scripts/architecture.dot -o photos/diagram-01-architecture.png` → 1243×1573(前は縦 1796)。
+  - 確かめたこと: 箱が減ったら配置が変わり、前回まで残っていた矢印の交差が無くなった(Mac が左下、PC が右下)。
+  - 図からは「ラズパイ上の `web/viewer.py` が間に入る」ことが消えた。本文か詳細版の構成図で補う。
+- note の下書きは 導入 → ぬか漬けとは → EdgeX Foundry ってなに(Device Profile と Device の登録)→ 全体図(画像のみ、説明文なし)まで。全体図の説明文を検討中。
+- 気づき: 図の直前の章で Device Profile と Device の登録を説明しているので、図の説明は「黄色が前の章で登録した Device」から入ると前後がつながる。
+- PC と Mac は同じ 1 台(ユーザーに確認)。図の「PC のブラウザで見る」の箱を無くし、Mac の箱 1 つに「通知を受け取る / ブラウザでグラフを見る」とまとめた。矢印は「保存する → Mac(グラフを見る)」「Device に命令する → Mac(通知を出す)」の 2 本。
+- 「通知を記録する」の箱も外した。中身は support-notifications に通知の履歴を残す処理で、Mac への通知とは別の枝。図に置くと「Mac に通知を出す」と何が違うのかが伝わらなかった。履歴が残ることは技術の節の文章で説明する。
+  - 描き直し後 1025×1601、箱は 7 個。
+- 「Device に命令する」の箱に「今回は Mac に「通知を出して」」と小さく添えた。箱の名前は EdgeX の働きとして一般的なままにし、今回の具体例を下の行で示す(「判定する / 26℃ を超えた? など」と同じ書き方)。呼び方は PC ではなく Mac で通す(Device 名が `mac-01`、通知は macOS の通知センター、本文も Mac)。
+  - うまくいかなかったこと: 矢印のラベル「グラフを見る」が Raspberry Pi と EdgeX の枠線に重なった。命令の箱に具体例を書いたので矢印のラベル 2 つは役目が重なっており、両方外した。
+- 図の文言を実態に合わせた。
+  - 「Device から受け取る」の下の行: 「Device ごとの通信の違いをそろえる」→「登録した Device の値として受け付ける」。今回 Bluetooth の解読はスクリプト側の仕事で、`device-rest` がしているのは、登録済みの Device と項目かを確かめて型つきのイベントにすること。
+  - 「電波を読むスクリプト」の下の行: 「1 分ごとに値をまとめて送る」→「数値に直して 1 分ごとに送る」。解読がここの仕事だと分かるようにした。
+- 気づき: EdgeX は温湿度計と直接は話していない。Bluetooth を読む Device Service を SDK で自作すれば枠の中に入るが、今回は汎用の入口 `device-rest` + ホストで動く小さなスクリプトで済ませた。Mac 側の `mac/agent.py` も同じ構造(EdgeX の外の小さな橋渡し)。
+
+### Bluetooth を読む Device Service を自作する(12/17)
+
+きっかけ: 構成図で「電波を読むスクリプト」が EdgeX の枠の外にあるのはなぜか、という話から。既製品が無いか探し、無かったので SDK で書いた。
+
+**既製品の調査(GitHub の検索、`gh api search/repositories`)**
+
+- `edgexfoundry/device-bluetooth`(Java): 2018-11 でアーカイブ済み。
+- `edgexfoundry-holding/device-bluetooth-c`(C): 最終更新 2021-08。README によると対応は device-sdk-c 1.1.1 以上、Ubuntu 16.04/18.04、GATT(接続して読む方式)のみ。SwitchBot は接続せずアドバタイズを流す方式なので合わない。
+- `edgex bluetooth` `edgex ble` `edgex switchbot` では第三者製は見つからなかった。
+- 公式の SDK は `device-sdk-go` と `device-sdk-c`。Python 版の Device SDK は無い(`device-sdk-python` は 404。Python は `app-functions-sdk-python` だけ)。→ `ble/bridge.py` の流用はできず、Go で書く。
+
+**書いたもの: `device-switchbot/`(Go、4 ファイル)**
+
+- `main.go`: `startup.Bootstrap("device-switchbot", "0.1.0", &Driver{})` だけ。
+- `decode.go` / `decode_test.go`: `ble/bridge.py` の `decode` と同じ規則。
+- `driver.go`: `tinygo.org/x/bluetooth` v0.17.0 で BLE を聞き続け、MAC ごとの最新値を覚える。EdgeX から読み取りの要求(AutoEvents)が来たらその値を返す。5 分以上電波が無ければエラーを返す。Device の `protocols` に `{"ble": {"MAC": "..."}}` を要求し、無ければ登録を弾く(`ValidateDevice`)。
+- `res/configuration.yaml`: サービス固有の設定。
+- SDK は `device-sdk-go/v4 v4.0.2`。Mac(Go 1.27.1)でラズパイ向けにビルド:
+  `GOOS=linux GOARCH=arm64 CGO_ENABLED=0 go build -o <出力先> .` → 50MB の静的リンクのバイナリ。ラズパイに Go は入れていない。
+- Bluetooth を使うので、コンテナではなくラズパイ上で直接動かす:
+  `EDGEX_SECURITY_SECRET_STORE=false ./device-switchbot -cp=keeper.http://localhost:59890`
+
+**うまくいかなかったこと**
+
+1. MessageBus につながらない。
+   `Unable to connect MessageBus: ... dial tcp: lookup edgex-mqtt-broker on 192.168.10.1:53: no such host`
+   - 原因: core-keeper の共通設定にある接続先が Docker ネットワーク内の名前で、ホストからは引けない。
+   - 環境変数 `MESSAGEBUS_HOST=localhost` では直らなかった(理由は未調査。見本の設定ファイルに「サービス側の設定に項目が無いと環境変数の上書きが効かない」という趣旨のコメントがあるので、それだと推測)。
+   - 直し方: `res/configuration.yaml` に `MessageBus.Host: localhost` と `Clients.core-metadata.Host: localhost` を書いた。ポートはどれも `127.0.0.1` に公開済みなので、公開先は変えていない。
+2. 起動に失敗して止まるとき panic した。
+   `panic: ... nil pointer dereference` / `tinygo.org/x/bluetooth.(*Adapter).StopScan` / `main.(*Driver).Stop`
+   - 原因: SDK は `Initialize` より前でも `Stop` を呼ぶ。アダプターが未設定だった。`Stop` で nil を確かめるようにした。
+3. core-command からの読み取りが 503。
+   `curl http://localhost:59882/api/v3/device/name/switchbot-test-4125/temperature` → `503 failed to send a http request`(4 項目とも)
+   - 確かめたこと: core-metadata に登録されたこのサービスのアドレスは `http://localhost:59995`。
+   - 推測: core-command はコンテナの中から HTTP で Device Service を呼ぶので、コンテナから見た `localhost` にはこのサービスがいない。
+   - 未解決。直すには、コンテナから届くアドレス(Docker のブリッジ側)で待ち受けるか、このサービスもコンテナに入れて Bluetooth(D-Bus)を渡すかのどちらか。前者は待ち受け先を `127.0.0.1` 以外に広げることになるので、方針(既定の閉じ方を壊さない)と相談が要る。
+   - 定期的な値の送信(AutoEvents)は MessageBus 経由なので、この問題の影響を受けない。
+
+**確かめたこと(テスト用 Device `switchbot-test-4125`、MAC は実機 4125 と同じ)**
+
+- 起動ログ: `Connected to mqtt Message Bus @ mqtt://localhost:1883`、`device service device-switchbot doesn't exist, creating a new one`、`Service started in: 51.67789ms`、起動 2〜4 秒後に `温湿度計を見つけた: D5:A3:C2:06:0C:73` と `...41:25`。既存の `ble/bridge.py`(bleak)と同時に聞いても両方受信できた。
+- Device の登録 201。サービスの再起動なしで `Device が登録された: switchbot-test-4125 (D5:A3:C2:06:41:25)` がログに出た。
+- MAC の無い Device の登録は弾かれた: `Device switchbot-test-bad validation failed: protocols に "ble" が無い`(500)。
+- AutoEvents(20 秒ごとに `temperature`)が core-data に届いた: `11:20:45 temperature 2.52e+01`、`11:21:05 temperature 2.52e+01`。同じ時刻の既存経路(`switchbot-meter-4125`)の値も `2.52e+01`。
+- トピックの形は既存と同じ(項目ごとに 1 イベント)なので、eKuiper のルール(`meta(sourceName) = "temperature"` で絞っている)はそのまま使えるはず(推測。ルールが実際に反応するところまでは見ていない)。
+
+**後片づけ**
+
+- プロセスを停止、テスト用 Device を DELETE(200)、そのイベントを DELETE(202)、`count: 0` を確認。
+- 既存の経路は無事: `switchbot-meter-4125` の最新が 11:20:33、コンテナは 13 個のまま。
+- ラズパイに残したもの: `~/Projects/edgex-nukadoko/device-switchbot/`(バイナリと設定)、core-metadata 上の Device Service の登録 `device-switchbot`(Device は 0 台)。実機 2 台は `device-rest` + `bridge.py` のまま。
+
+**気づき**
+
+- Device Service の自作は、SDK が登録・購読・定期実行を全部持っているので、書くのは「機器から値を取る部分」だけで済む。今回は `driver.go` と `decode.go` で 250 行ほど。
+- 定期送信をスクリプト側のループではなく Device の `autoEvents` に任せられる。間隔を変えるのに再起動が要らなくなる。
+- Bluetooth を使うサービスは Docker との相性が論点になる。ホストで直接動かすと、今度は「コンテナから呼べない」「接続先の名前が引けない」が出る。
+- 既製の Bluetooth 用 Device Service が古いまま止まっていて、アドバタイズ型のセンサーには使えない。記事で「EdgeX は何でもつながる」と書くなら、ここは正直に書ける材料。
+
+### 本番の温湿度計 2 台を device-switchbot に切り替えた(12/17 11:24)
+
+ユーザーの判断で切り替え。
+
+**従来の起動のされ方(切り替え前に確認)**
+
+- `systemctl is-active nukadoko-bridge nukadoko-viewer` → どちらも `inactive`。`/etc/systemd/system` にユニットは無い。
+- 実際は 12/12 00:54 に `nohup` で起動したプロセスだった(`bridge.py` pid 94680、`viewer.py` pid 98073)。README の「systemd で常時稼働」は実態と違っていた。
+- `sudo -n true` → `sudo: パスワードが必要です`。systemd への登録はできないので、新しいサービスも同じく `nohup` で動かした。
+
+**手順**
+
+1. `edgex/devices/switchbot-meters.json` を書き換え: `serviceName` を `device-switchbot`、`protocols` を `{"ble": {"MAC": "..."}}`、`autoEvents` に 4 項目(60 秒ごと)。
+2. ラズパイで起動:
+   `cd ~/Projects/edgex-nukadoko/device-switchbot && EDGEX_SECURITY_SECRET_STORE=false nohup ./device-switchbot -cp=keeper.http://localhost:59890 </dev/null >> ~/Projects/edgex-nukadoko/state/device-switchbot.log 2>&1 &`(pid 136841)
+3. `curl -X PATCH http://localhost:59881/api/v3/device --data-binary @edgex/devices/switchbot-meters.json` → 2 台とも 200。
+4. `kill 94680 94676` で `bridge.py` を停止。`viewer.py` はそのまま。
+
+**確かめたこと**
+
+- 2 台とも `device-switchbot` の配下になり、`device-rest` に残るのは見本の 4 台だけ。
+- 新サービスのログに `Device が登録された: switchbot-meter-0c73` と `...4125`(再起動なし)。
+- 切り替えの前後でデータは途切れていない: 旧経路の最後が 11:24:33、新経路の最初が 11:25:40、次が 11:26:40。4125 は 25.2℃ / 32% / 電池 100、0c73 は 0.2℃ / 18% / 電池 100 で、切り替え前と同じ値。
+- eKuiper の 5 ルールはすべて `running` のまま。`nukadoko-metrics` の最終受信時刻(`1797474400881` ms)が新経路のイベントの時刻と一致したので、新経路のイベントがルールに届いている。積算温度は Device 名が同じなので引き継がれるはず(推測。値の連続は見ていない)。
+- 閲覧画面は 200。コンテナは 13 個のまま。新サービスのログに ERROR は 0 件。
+
+**あわせて変えたもの**
+
+- 構成図: 「電波を読むスクリプト」の箱を無くし、EdgeX の枠の中の「Device から読み取る(Bluetooth の電波を聞き、1 分ごとに値を出す / この部品だけ自作)」にまとめた。箱は 6 個。
+- README: 温湿度計のつなぎ方を新方式に書き換え。`ble/bridge.py` は旧方式として残した。
+- `systemd/`: `nukadoko-bridge.service` を削除し、`nukadoko-device-switchbot.service` を追加。`install.sh` も差し替え(未実行)。
+- Profile の説明文(ファイルのみ。core-metadata 上の登録は更新していない)。
+
+**残っていること**
+
+- `nohup` なので、ラズパイを再起動すると `device-switchbot` も `viewer.py` も止まる。常駐させるにはラズパイで `./systemd/install.sh`(`sudo` のパスワードが要る)。
+- `core-command` からのその場の読み取りは 503 のまま。
+- 元に戻す手順: `git show HEAD:edgex/devices/switchbot-meters.json` の内容で PATCH し、`bridge.py` を起動し直す。
+
+**気づき**
+
+- Device の付け替えは PATCH 1 回で済み、名前が同じなら保存済みのデータもルールも閲覧画面もそのまま続く。「入口の部品を差し替えても後ろは変わらない」を実際に確かめられた。
+- 送信間隔が Device の定義(`autoEvents`)に移った。以前はスクリプトの起動引数(`--interval 60`)だった。
+
+### 温湿度計の写真を追加(12/17)
+
+- `IMG_0037.HEIC` を `photos/2026-12-17-switchbot-meter.HEIC` に移し、`./scripts/convert-photos.sh` で変換 → `photos/2026-12-17-switchbot-meter.jpg`(1697×1583)。元の HEIC はスクリプトの仕様で削除。
+- `exiftool` で確認: GPS・撮影日時・機種の項目は無し(残っているのはファイルの更新日時だけ)。
+- Amazon の商品ページ: https://www.amazon.co.jp/dp/B0BVLYPYT1 (検索結果の商品情報に型番 W3400010 とあった。ページそのものは開いていない)。

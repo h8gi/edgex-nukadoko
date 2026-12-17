@@ -1,0 +1,40 @@
+# device-mqtt を、動いている EdgeX に 1 コンテナだけ足すための追加定義。
+# edgex-compose の compose-builder/add-device-mqtt.yml を、変数を展開して写したもの(v4.0.2)。
+#
+# 使い方(ラズパイ上で):
+#   docker compose -p edgex \
+#     -f ~/Projects/edgex-compose/docker-compose-no-secty.yml \
+#     -f ~/Projects/edgex-nukadoko/edgex/compose/device-mqtt.yml \
+#     up -d --no-deps device-mqtt
+#
+# --no-deps を付けると、ほかのコンテナには触らない。
+services:
+  device-mqtt:
+    image: edgexfoundry/device-mqtt:4.0.2
+    command:
+      - -cp=keeper.http://edgex-core-keeper:59890
+      - --registry
+    container_name: edgex-device-mqtt
+    hostname: edgex-device-mqtt
+    environment:
+      EDGEX_SECURITY_SECRET_STORE: "false"
+      SERVICE_HOST: edgex-device-mqtt
+      MQTTBROKERINFO_HOST: edgex-mqtt-broker
+    networks:
+      edgex-network: null
+    ports:
+      - mode: ingress
+        host_ip: 127.0.0.1
+        target: 59982
+        published: "59982"
+        protocol: tcp
+    read_only: true
+    restart: always
+    security_opt:
+      - no-new-privileges:true
+    user: 2002:2001
+    volumes:
+      - type: bind
+        source: /etc/localtime
+        target: /etc/localtime
+        read_only: true

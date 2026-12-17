@@ -1,0 +1,19 @@
+[
+  {
+    "apiVersion": "v3",
+    "device": {
+      "name": "mac-01",
+      "description": "通知を受け取る Mac",
+      "adminState": "UNLOCKED",
+      "operatingState": "UP",
+      "labels": ["mqtt", "mac"],
+      "serviceName": "device-mqtt",
+      "profileName": "mac-notifier",
+      "protocols": {
+        "mqtt": {
+          "CommandTopic": "command/mac-01"
+        }
+      }
+    }
+  }
+]

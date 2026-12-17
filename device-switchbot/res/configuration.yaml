@@ -1,0 +1,26 @@
+# 共通の設定(MessageBus の種類やトピックなど)は core-keeper から読む。ここにはこのサービス固有の分だけ書く。
+Writable:
+  LogLevel: INFO
+
+Service:
+  Host: localhost
+  Port: 59995
+  StartupMsg: device-switchbot started
+
+# このサービスは Bluetooth を使うので、コンテナではなくラズパイ上で直接動かす。
+# core-keeper の共通設定にある接続先は Docker ネットワーク内の名前(edgex-mqtt-broker など)で、
+# ホストからは引けない。127.0.0.1 に公開されているポートへつなぐよう、ここで上書きする。
+MessageBus:
+  Host: localhost
+  Optional:
+    ClientId: device-switchbot
+
+Clients:
+  core-metadata:
+    Host: localhost
+
+Device:
+  # Profile と Device は core-metadata に API で登録するので、ファイルからは読まない
+  ProfilesDir: ""
+  DevicesDir: ""
+  ProvisionWatchersDir: ""

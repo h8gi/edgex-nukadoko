@@ -1,5 +1,5 @@
 #!/bin/sh
-# docs/article-draft.md をブラウザ確認用の docs/article-draft.html に変換する。
+# docs/article-draft*.md をブラウザ確認用の HTML に変換する。
 set -eu
 
 cd "$(dirname "$0")/.."
@@ -68,12 +68,16 @@ hr { border: 0; border-top: 1px solid #e2e8f0; margin: 2.5em 0; }
 </style>
 EOF
 
-pandoc docs/article-draft.md \
-  -f gfm \
-  -t html5 \
-  --standalone \
-  --metadata pagetitle="記事プレビュー: edgex-nukadoko" \
-  -H "$HEADER_TMP" \
-  -o docs/article-draft.html
-
-echo "生成完了: docs/article-draft.html"
+for src in docs/article-draft*.md; do
+  [ -e "$src" ] || continue
+  dst="${src%.md}.html"
+  base=$(basename "$src" .md)
+  pandoc "$src" \
+    -f gfm \
+    -t html5 \
+    --standalone \
+    --metadata pagetitle="[$base] デジタルぬか漬け" \
+    -H "$HEADER_TMP" \
+    -o "$dst"
+  echo "生成完了: $dst"
+done

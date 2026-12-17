@@ -1,0 +1,15 @@
+[Unit]
+Description=EdgeX Device Service for SwitchBot BLE meters (edgex-nukadoko)
+After=network.target bluetooth.target docker.service
+
+[Service]
+Type=simple
+User=h8gi
+WorkingDirectory=/home/h8gi/Projects/edgex-nukadoko/device-switchbot
+Environment=EDGEX_SECURITY_SECRET_STORE=false
+ExecStart=/home/h8gi/Projects/edgex-nukadoko/device-switchbot/device-switchbot -cp=keeper.http://localhost:59890
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target

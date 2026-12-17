@@ -1,0 +1,31 @@
+apiVersion: "v3"
+name: "mac-notifier"
+manufacturer: "Apple"
+model: "Mac"
+description: "通知を受け取る Mac。mac/agent.py が MQTT で device-mqtt とやりとりする"
+labels:
+  - "mqtt"
+  - "mac"
+deviceResources:
+  - name: "message"
+    description: "通知センターに出す文面(書き込み専用)"
+    properties:
+      valueType: "String"
+      readWrite: "W"
+  - name: "battery"
+    description: "電池残量"
+    properties:
+      valueType: "Uint8"
+      readWrite: "R"
+      units: "%"
+  - name: "charging"
+    description: "電源につながっているか"
+    properties:
+      valueType: "Bool"
+      readWrite: "R"
+deviceCommands:
+  - name: "status"
+    readWrite: "R"
+    resourceOperations:
+      - deviceResource: "battery"
+      - deviceResource: "charging"

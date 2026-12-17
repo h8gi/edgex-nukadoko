@@ -2,7 +2,7 @@ apiVersion: "v3"
 name: "switchbot-outdoor-meter"
 manufacturer: "SwitchBot"
 model: "W3400010"
-description: "SwitchBot 防水温湿度計。BLE アドバタイズを中継スクリプトが読み、device-rest に送る"
+description: "SwitchBot 防水温湿度計。BLE アドバタイズを device-switchbot が読む"
 labels:
   - "ble"
   - "switchbot"
@@ -29,7 +29,7 @@ deviceResources:
       units: "%"
       mediaType: "text/plain"
   - name: "rssi"
-    description: "中継側で測った受信強度"
+    description: "ラズパイ側で測った受信強度"
     properties:
       valueType: "Int8"
       readWrite: "R"

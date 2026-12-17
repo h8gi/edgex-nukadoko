@@ -6,12 +6,39 @@
       "description": "SwitchBot 防水温湿度計 (MAC D5:A3:C2:06:0C:73)",
       "adminState": "UNLOCKED",
       "operatingState": "UP",
-      "labels": ["ble", "switchbot"],
-      "serviceName": "device-rest",
+      "labels": [
+        "ble",
+        "switchbot"
+      ],
+      "serviceName": "device-switchbot",
       "profileName": "switchbot-outdoor-meter",
       "protocols": {
-        "other": {}
-      }
+        "ble": {
+          "MAC": "D5:A3:C2:06:0C:73"
+        }
+      },
+      "autoEvents": [
+        {
+          "interval": "60s",
+          "onChange": false,
+          "sourceName": "temperature"
+        },
+        {
+          "interval": "60s",
+          "onChange": false,
+          "sourceName": "humidity"
+        },
+        {
+          "interval": "60s",
+          "onChange": false,
+          "sourceName": "battery"
+        },
+        {
+          "interval": "60s",
+          "onChange": false,
+          "sourceName": "rssi"
+        }
+      ]
     }
   },
   {
@@ -21,12 +48,39 @@
       "description": "SwitchBot 防水温湿度計 (MAC D5:A3:C2:06:41:25)",
       "adminState": "UNLOCKED",
       "operatingState": "UP",
-      "labels": ["ble", "switchbot"],
-      "serviceName": "device-rest",
+      "labels": [
+        "ble",
+        "switchbot"
+      ],
+      "serviceName": "device-switchbot",
       "profileName": "switchbot-outdoor-meter",
       "protocols": {
-        "other": {}
-      }
+        "ble": {
+          "MAC": "D5:A3:C2:06:41:25"
+        }
+      },
+      "autoEvents": [
+        {
+          "interval": "60s",
+          "onChange": false,
+          "sourceName": "temperature"
+        },
+        {
+          "interval": "60s",
+          "onChange": false,
+          "sourceName": "humidity"
+        },
+        {
+          "interval": "60s",
+          "onChange": false,
+          "sourceName": "battery"
+        },
+        {
+          "interval": "60s",
+          "onChange": false,
+          "sourceName": "rssi"
+        }
+      ]
     }
   }
 ]

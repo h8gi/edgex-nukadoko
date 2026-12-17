@@ -1,0 +1,45 @@
+// 記事用のシステム構成図(最低限版)。
+// 描き直すとき: dot -Tpng -Gdpi=200 scripts/architecture.dot -o photos/diagram-01-architecture.png
+digraph nukadoko {
+  rankdir=TB;
+  bgcolor="white";
+  nodesep=0.45;
+  ranksep=0.55;
+  fontname="Hiragino Sans";
+  node [fontname="Hiragino Sans", fontsize=13, shape=box, style="rounded,filled",
+        fillcolor="white", color="#94a3b8", fontcolor="#1e293b", margin="0.22,0.12"];
+  edge [fontname="Hiragino Sans", fontsize=11, color="#64748b", fontcolor="#475569", arrowsize=0.8];
+
+  // 黄色の箱が、EdgeX に Device として登録したもの(温湿度計 2 台と Mac)
+  meters [label=<<b>温湿度計 × 2</b><br/><font point-size="11" color="#475569">糠床の横 / 冷蔵庫の中</font><br/><font point-size="10" color="#b45309"><b>EdgeX に登録した Device</b></font>>,
+          fillcolor="#fef3c7", color="#d97706"];
+
+  subgraph cluster_pi {
+    label=<<b>Raspberry Pi 5</b>>;
+    labeljust="l"; fontsize=13; fontcolor="#475569";
+    style="rounded"; color="#cbd5e1"; bgcolor="#f8fafc"; margin=18;
+
+    subgraph cluster_edgex {
+      label=<<b>EdgeX Foundry</b>>;
+      labeljust="l"; fontsize=13; fontcolor="#0072B2";
+      style="rounded"; color="#0072B2"; bgcolor="#eff6ff"; margin=18;
+
+      receive [label=<<b>Device から読み取る</b><br/><font point-size="11" color="#475569">Bluetooth の電波を聞き、1 分ごとに値を出す</font><br/><font point-size="10" color="#0072B2"><b>この部品だけ自作</b></font>>];
+      store   [label=<<b>保存する</b><br/><font point-size="11" color="#475569">直近 7 日ぶん</font>>];
+      judge   [label=<<b>判定する</b><br/><font point-size="11" color="#475569">26℃ を超えた? など</font>>];
+      command [label=<<b>Device に命令する</b><br/><font point-size="11" color="#475569">今回は Mac に「通知を出して」</font>>];
+
+      receive -> store;
+      receive -> judge;
+      judge -> command;
+      { rank=same; store; judge; }
+    }
+
+  }
+
+  mac     [label=<<b>Mac</b><br/><font point-size="11" color="#475569">通知を受け取る / ブラウザでグラフを見る</font><br/><font point-size="10" color="#b45309"><b>EdgeX に登録した Device</b></font>>, fillcolor="#fef3c7", color="#d97706"];
+
+  meters -> receive [label="  Bluetooth"];
+  store -> mac;
+  command -> mac;
+}
